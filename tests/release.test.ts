@@ -149,6 +149,28 @@ test("public CLI compares revisions and refuses to overwrite a converted file", 
     await assert.rejects(cli(["coverage", "17", "120", "120", first]), /invalid observation window/);
     await assert.rejects(cli(["inventory", sandbox]), /file exceeds/);
     await assert.rejects(cli(["compare", ...windowArgs, first]), /separate/);
+    // Mixed-granularity CLI path: one coarse station file and one fine file.
+    const wide = join(sandbox, "wide.rawd");
+    await writeFile(wide, encodeVolume(400, 2, [
+      plan({ station: 35, interval: 20 }), grant({ station: 35 }),
+      samples([7, 9], { station: 35, interval: 20 }),
+    ]));
+    const stations = await cli(["stations", "17", "35", ...windowArgs.slice(1), first, wide]) as
+      import("../src/observations/stations.js").StationComparisonResult;
+    assert.equal(stations.comparable, true);
+    if (stations.comparable) {
+      assert.equal(stations.interval, 20);
+      assert.deepEqual(stations.readings, [
+        { tick: 120, left: 3, right: 7, difference: -4 },
+        { tick: 140, left: 15, right: 9, difference: 6 },
+      ]);
+      assert.deepEqual(stations.left.versions, [1]);
+      assert.deepEqual(stations.right.versions, [2]);
+    }
+    // Swapping the input file order must not change the published JSON bytes.
+    assert.deepEqual(await cli(["stations", "17", "35", ...windowArgs.slice(1), wide, first]), stations);
+    await assert.rejects(cli(["stations", "17", "35", "120", first]), /invalid (observation window|end)/);
+    await assert.rejects(cli(["stations", "17", "17", ...windowArgs.slice(1), first, wide]), /different stations/);
   } finally {
     await rm(sandbox, { recursive: true, force: true });
   }

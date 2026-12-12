@@ -4,6 +4,7 @@ import { assertWindow, describeHandoffs, type Window } from "./observations/auth
 import { checkCoverage, compareCoverage } from "./observations/coverage.js";
 import { readSeries } from "./observations/effective.js";
 import { ARCHIVE_LIMITS, collect, type Archive } from "./observations/intake.js";
+import { compareStations } from "./observations/stations.js";
 import { reportInventory, traceReceipt } from "./release/provenance.js";
 import { releaseWindow, verifyReceipt } from "./release/receipt.js";
 import { convertVolume } from "./release/export.js";
@@ -83,6 +84,7 @@ export const USAGE = [
   "coverage|series|handoffs|release STATION START END VOLUME...",
   "verify|trace RECEIPT VOLUME...",
   "compare STATION START END OLD_VOLUME... -- NEW_VOLUME...",
+  "stations FIRST_STATION SECOND_STATION START END VOLUME...",
   "convert VOLUME_ID VERSION OUTPUT VOLUME...",
 ].join("\n");
 
@@ -114,6 +116,16 @@ export async function cli(args: string[]): Promise<unknown> {
     }
     await writeFile(output, result.buffer, { flag: "wx" });
     return { ok: true, records: result.records, bytes: result.buffer.length };
+  }
+  if (mode === "stations") {
+    const start = natural(inputs[2], "start");
+    const end = natural(inputs[3], "end");
+    const first = { station: natural(inputs[0], "station"), start, end };
+    const second = { station: natural(inputs[1], "station"), start, end };
+    assertWindow(first);
+    assertWindow(second);
+    const archive = await loadArchive(inputs.slice(4));
+    return compareStations(archive, first, second);
   }
   if (mode === "compare") {
     const window = parseWindow(inputs);
